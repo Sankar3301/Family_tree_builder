@@ -1,0 +1,1314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Robush Family Tree</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>
+:root{
+  --soil-0:#F9F6F0;
+  --soil-1:#EDE5D5;
+  --soil-2:#E2D7C2;
+  --parchment:#3E2F1A;
+  --parchment-dim:#685338;
+  --parchment-faint:#988469;
+  --root-gold:#B4965C;
+  --root-gold-dim:#8F733C;
+  --blossom:#C85C83;
+  --blossom-dim:#9E3B5D;
+  --sage:#688A58;
+  --sage-dim:#4B673E;
+  --ember:#C8622D;
+  --grey:#85857C;
+}
+*{box-sizing:border-box;}
+html,body{ margin:0; padding:0; height:100%; background:var(--soil-0); color:var(--parchment); font-family:'Inter',sans-serif; overflow:hidden; }
+#bgCanvas{position:fixed; inset:0; width:100%; height:100%; z-index:0;}
+
+.brand{ position:fixed; top:22px; left:28px; z-index:5; display:flex; flex-direction:column; gap:2px; pointer-events:none; }
+.brand h1{ font-family:'Fraunces',serif; font-weight:500; font-size:26px; margin:0; color:var(--parchment); }
+.brand p{ margin:0; font-size:12px; font-family:'JetBrains Mono',monospace; color:var(--parchment-faint); letter-spacing:0.08em; text-transform:uppercase; }
+
+.toolbar{ position:fixed; top:22px; right:28px; z-index:5; display:flex; gap:10px; align-items:center; flex-wrap:wrap; justify-content:flex-end; max-width:70vw; }
+.tbtn{ font-family:'Inter',sans-serif; font-size:13px; font-weight:500; color:var(--parchment); background:rgba(62,47,26,0.04); border:1px solid rgba(62,47,26,0.12); padding:10px 16px; border-radius:100px; cursor:pointer; transition:all 0.18s ease; display:flex; align-items:center; gap:7px; white-space:nowrap; }
+.tbtn:hover{ background:rgba(62,47,26,0.07); border-color:rgba(62,47,26,0.22); transform:translateY(-1px); }
+.tbtn.primary{ background:var(--root-gold); color:#2C2216; font-weight: 600; border-color:var(--root-gold); }
+.tbtn.primary:hover{ background:#C4A66C; }
+.tbtn.active{ background:var(--blossom); color:#FFFFFF; border-color:var(--blossom); }
+.tbtn svg{ width:14px; height:14px; }
+.tbtn:disabled{ opacity:0.35; cursor:not-allowed; transform:none !important; }
+.searchWrap{ position:relative; }
+.searchWrap input{ font-family:'Inter',sans-serif; font-size:13px; background:rgba(62,47,26,0.04); border:1px solid rgba(62,47,26,0.12); color:var(--parchment); padding:10px 14px 10px 34px; border-radius:100px; width:150px; outline:none; transition:all 0.18s ease; }
+.searchWrap input:focus{ border-color:var(--root-gold-dim); width:200px; }
+.searchWrap input::placeholder{ color:var(--parchment-faint); }
+.searchWrap svg{ position:absolute; left:12px; top:50%; transform:translateY(-50%); width:14px; height:14px; opacity:0.5; pointer-events:none; }
+.search-suggestions {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 100%;
+  min-width: 200px;
+  background: var(--soil-1);
+  border: 1px solid rgba(62, 47, 26, 0.12);
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(62,47,26,0.1);
+  z-index: 10;
+  max-height: 250px;
+  overflow-y: auto;
+  display: none;
+}
+.search-suggestions.show {
+  display: block;
+}
+.suggestion-item {
+  padding: 10px 14px;
+  font-size: 13px;
+  color: var(--parchment-dim);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid rgba(62, 47, 26, 0.05);
+}
+.suggestion-item:last-child {
+  border-bottom: none;
+}
+.suggestion-item:hover {
+  background: rgba(62, 47, 26, 0.04);
+  color: var(--parchment);
+}
+.suggestion-item .s-year {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  color: var(--parchment-faint);
+}
+
+.modeBanner{ position:fixed; top:78px; left:50%; transform:translateX(-50%); z-index:6; background:rgba(244,239,227,0.94); border:1px solid rgba(62,47,26,0.14); padding:10px 20px; border-radius:100px; font-size:13px; display:none; align-items:center; gap:12px; backdrop-filter:blur(6px); box-shadow:0 12px 32px rgba(62,47,26,0.12); }
+.modeBanner.show{ display:flex; }
+.modeBanner .dot{ width:7px; height:7px; border-radius:50%; }
+.modeBanner button{ background:none; border:1px solid rgba(62,47,26,0.12); color:var(--parchment-dim); font-size:12px; padding:4px 12px; border-radius:100px; cursor:pointer; }
+.modeBanner button:hover{ color:var(--parchment); border-color:rgba(62,47,26,0.22); }
+
+svg#graph{ position:fixed; inset:0; width:100%; height:100%; z-index:1; }
+.link-bio{ stroke:#A38346; stroke-width: 2px; }
+.link-step{ stroke:#A38346; stroke-dasharray:6 4; stroke-width: 2px; }
+.link-adopted{ stroke:#A38346; stroke-dasharray:1.5 4; stroke-linecap:round; stroke-width: 2px; }
+.link-married{ stroke:#C85C83; stroke-width: 2px; }
+.link-partner{ stroke:#C85C83; stroke-dasharray:6 4; stroke-width: 2px; }
+.link-divorced{ stroke:#85857C; stroke-dasharray:1.5 4; stroke-linecap:round; stroke-width: 2px; }
+.link-sib-full{ stroke:#688A58; stroke-width: 2px; }
+.link-sib-half{ stroke:#688A58; stroke-dasharray:6 4; stroke-width: 2px; }
+.link-sib-step{ stroke:#688A58; stroke-dasharray:1.5 4; stroke-linecap:round; stroke-width: 2px; }
+.rel-path{ fill:none; opacity:0.65; }
+.link-highlight{ stroke:var(--ember) !important; opacity:1 !important; stroke-width:3px !important; }
+.link-dim{ opacity:0.06 !important; }
+
+.node-card {
+  fill: #FFFFFF;
+  stroke: rgba(62, 47, 26, 0.16);
+  stroke-width: 1.2px;
+  cursor: pointer;
+  transition: stroke 0.18s, filter 0.18s;
+}
+.pnode:hover .node-card {
+  stroke: var(--root-gold);
+  filter: drop-shadow(0 4px 12px rgba(62, 47, 26, 0.08));
+}
+.node-glow-select {
+  stroke: var(--ember) !important;
+  stroke-width: 2.2px !important;
+  filter: drop-shadow(0 0 6px rgba(200, 98, 45, 0.3));
+}
+.node-glow-merge {
+  stroke: var(--blossom) !important;
+  stroke-width: 2.2px !important;
+  filter: drop-shadow(0 0 6px rgba(209, 94, 130, 0.3));
+}
+.gender-bar {
+  pointer-events: none;
+}
+.node-dim { opacity: 0.12; }
+.node-label { font-family: 'Fraunces', serif; font-size: 12px; fill: var(--parchment); pointer-events: none; font-weight: 500; }
+.node-sub { font-family: 'JetBrains Mono', monospace; font-size: 9px; fill: var(--parchment-faint); pointer-events: none; }
+.gen-label { font-family: 'JetBrains Mono', monospace; font-size: 10px; fill: var(--parchment-faint); text-transform: uppercase; letter-spacing: 0.08em; }
+.gen-line { stroke: rgba(62, 47, 26, 0.06); stroke-width: 1; }
+
+.emptyState{ position:fixed; inset:0; z-index:2; display:flex; align-items:center; justify-content:center; flex-direction:column; text-align:center; pointer-events:none; }
+.emptyState.hide{ display:none; }
+.emptyState h2{ font-family:'Fraunces',serif; font-weight:500; font-size:30px; margin:0 0 10px; }
+.emptyState p{ font-size:14px; color:var(--parchment-dim); margin:0 0 22px; max-width:340px; line-height:1.6; }
+.emptyState .tbtn{ pointer-events:all; }
+
+.overlay{ position:fixed; inset:0; z-index:20; background:rgba(62,47,26,0.35); display:none; align-items:center; justify-content:center; backdrop-filter:blur(3px); }
+.overlay.show{ display:flex; }
+.panel{ background:var(--soil-1); border:1px solid rgba(62,47,26,0.15); border-radius:18px; width:480px; max-width:92vw; padding:26px 26px 22px; box-shadow:0 30px 80px rgba(62,47,26,0.15); max-height:88vh; overflow-y:auto; position:relative; }
+.panel h3{ font-family:'Fraunces',serif; font-weight:500; font-size:20px; margin:0 0 4px; }
+.panel .hint{ font-size:12.5px; color:var(--parchment-faint); margin:0 0 18px; line-height:1.5; }
+.field{ margin-bottom:16px; }
+.field label{ display:block; font-size:11px; text-transform:uppercase; letter-spacing:0.06em; color:var(--parchment-faint); margin-bottom:7px; font-weight:500; }
+.field input[type=text], .field input[type=number], .field select{ width:100%; background:rgba(62,47,26,0.04); border:1px solid rgba(62,47,26,0.12); color:var(--parchment); padding:11px 13px; border-radius:9px; font-size:14px; font-family:'Inter',sans-serif; outline:none; }
+.field input:focus, .field select:focus{ border-color:var(--root-gold-dim); }
+.field select{ appearance:none; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23988469'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 14px center; }
+.genderRow{ display:flex; gap:8px; }
+.genderRow .gbtn{ flex:1; text-align:center; padding:10px 0; border-radius:9px; border:1px solid rgba(62,47,26,0.12); font-size:13px; cursor:pointer; color:var(--parchment-dim); background:rgba(62,47,26,0.02); }
+.genderRow .gbtn.sel{ border-color:var(--root-gold); color:var(--parchment); background:rgba(180,150,92,0.15); }
+
+.relRow{ display:grid; grid-template-columns:1fr 1fr 1fr 30px; gap:6px; margin-bottom:8px; align-items:center; }
+.relRow select{ background:rgba(62,47,26,0.04); border:1px solid rgba(62,47,26,0.12); color:var(--parchment); padding:8px 8px; border-radius:7px; font-size:12.5px; font-family:'Inter',sans-serif; outline:none; width:100%; }
+.relRow .rmRow{ background:none; border:none; color:var(--parchment-faint); cursor:pointer; font-size:16px; text-align:center; }
+.relRow .rmRow:hover{ color:var(--blossom); }
+.addRowBtn{ font-size:12.5px; color:var(--root-gold); background:none; border:1px dashed rgba(180,150,92,0.4); border-radius:9px; padding:9px; width:100%; cursor:pointer; margin-top:2px; margin-bottom:6px; }
+.addRowBtn:hover{ background:rgba(180,150,92,0.08); }
+
+.panel-actions{ display:flex; gap:10px; margin-top:20px; }
+.panel-actions .tbtn{ flex:1; justify-content:center; }
+.closeX{ position:absolute; top:22px; right:24px; background:none; border:none; color:var(--parchment-faint); cursor:pointer; font-size:18px; }
+
+#relationResult{ position:fixed; bottom:26px; left:50%; transform:translateX(-50%); z-index:8; background:var(--soil-1); border:1px solid rgba(62,47,26,0.12); border-radius:16px; padding:18px 24px; max-width:560px; width:90vw; box-shadow:0 20px 60px rgba(62,47,26,0.15); display:none; }
+#relationResult.show{ display:block; }
+#relationResult .rr-top{ display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;}
+#relationResult .rr-names{ font-family:'Fraunces',serif; font-size:16px; }
+#relationResult .rr-label{ font-family:'JetBrains Mono',monospace; font-size:13px; color:var(--ember); letter-spacing:0.02em; }
+#relationResult .rr-close{ background:none; border:none; color:var(--parchment-faint); cursor:pointer; font-size:16px; }
+#relationResult .rr-path{ font-size:12px; color:var(--parchment-faint); margin-top:4px; }
+
+.legend{ position:fixed; bottom:26px; left:28px; z-index:4; font-size:11px; color:var(--parchment-dim); display:flex; flex-direction:column; gap:5px; font-family:'JetBrains Mono',monospace; background:rgba(244,239,227,0.85); padding:12px 14px; border-radius:12px; border:1px solid rgba(62,47,26,0.1); backdrop-filter:blur(4px); }
+.legend .lrow{ display:flex; align-items:center; gap:8px; }
+.legend .lswatch{ width:18px; height:0; border-top-width:2px; border-top-style:solid; }
+
+.toast{ position:fixed; top:90px; left:50%; transform:translateX(-50%) translateY(-10px); background:var(--soil-2); border:1px solid rgba(62,47,26,0.12); color:var(--parchment); padding:11px 20px; border-radius:100px; font-size:13px; z-index:30; opacity:0; transition:all 0.3s ease; pointer-events:none; max-width:80vw; text-align:center; box-shadow: 0 4px 16px rgba(62,47,26,0.08); }
+.toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+
+::-webkit-scrollbar{ width:8px; }
+::-webkit-scrollbar-thumb{ background:rgba(237,227,208,0.15); border-radius:8px; }
+
+@media (max-width: 760px){
+  .brand{ display:none; }
+  .toolbar{ left:16px; right:16px; top:16px; justify-content:center; max-width:none; }
+  .legend{ display:none; }
+}
+</style>
+</head>
+<body>
+
+<canvas id="bgCanvas"></canvas>
+
+<div class="brand"><h1>Robush</h1><p>a living family tree</p></div>
+
+<div class="toolbar">
+  <div class="searchWrap">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <input type="text" id="searchInput" placeholder="Find someone..." autocomplete="off">
+    <div id="searchSuggestions" class="search-suggestions"></div>
+  </div>
+  <button class="tbtn" id="relateBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8.5 8.5l7 7"/></svg>Trace relation</button>
+  <button class="tbtn" id="mergeBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3v6a4 4 0 0 0 4 4h4a4 4 0 0 0 4-4V3"/><path d="M12 13v8"/></svg>Merge branches</button>
+  <button class="tbtn" id="undoBtn" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>Undo</button>
+  <button class="tbtn" id="resetBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>Reset</button>
+  <button class="tbtn primary" id="addBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Add member</button>
+</div>
+
+<div class="modeBanner" id="modeBanner">
+  <span class="dot"></span>
+  <span id="modeBannerText"></span>
+  <button id="modeBannerCancel">Cancel</button>
+</div>
+
+<svg id="graph"></svg>
+
+<div class="legend" id="legend">
+  <div class="lrow"><span class="lswatch" style="border-color:var(--root-gold)"></span>Parent &ndash; child</div>
+  <div class="lrow"><span class="lswatch" style="border-color:var(--root-gold); border-top-style:dashed;"></span>Step parent &ndash; child</div>
+  <div class="lrow"><span class="lswatch" style="border-color:var(--blossom)"></span>Spouse</div>
+  <div class="lrow"><span class="lswatch" style="border-color:var(--sage)"></span>Sibling</div>
+</div>
+
+<div class="emptyState" id="emptyState">
+  <h2>Plant the first seed</h2>
+  <p>Every tree starts with one person. Add your first family member, then branch outward — the tree arranges itself into generations automatically.</p>
+  <button class="tbtn primary" id="emptyAddBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Add first member</button>
+</div>
+
+<div class="overlay" id="modalOverlay">
+  <div class="panel">
+    <button class="closeX" id="closeModal">&times;</button>
+    <h3>Add a family member</h3>
+    <p class="hint">Give them a name, then connect them to as many existing people as you need — a person can be a child of one parent, a step-child of another, and a sibling of a third, all at once.</p>
+
+    <div class="field">
+      <label>Name</label>
+      <input type="text" id="nameInput" placeholder="e.g. Meera Robush">
+    </div>
+
+    <div class="field">
+      <label>Gender</label>
+      <div class="genderRow" id="genderRow">
+        <div class="gbtn sel" data-g="female">Female</div>
+        <div class="gbtn" data-g="male">Male</div>
+        <div class="gbtn" data-g="other">Other</div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Birth year (optional)</label>
+      <input type="number" id="yearInput" placeholder="e.g. 1988">
+    </div>
+
+    <div class="field">
+      <label>Connections</label>
+      <div id="relRows"></div>
+      <button class="addRowBtn" id="addRowBtn">+ Add another connection</button>
+    </div>
+
+    <div class="panel-actions">
+      <button class="tbtn" id="cancelAdd">Cancel</button>
+      <button class="tbtn primary" id="confirmAdd">Add to tree</button>
+    </div>
+  </div>
+</div>
+
+<div id="relationResult">
+  <div class="rr-top">
+    <div class="rr-names" id="rrNames"></div>
+    <button class="rr-close" id="rrClose">&times;</button>
+  </div>
+  <div class="rr-label" id="rrLabel"></div>
+  <div class="rr-path" id="rrPath"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+
+/* ---------- Ambient background ---------- */
+const bgCanvas = document.getElementById('bgCanvas');
+const bctx = bgCanvas.getContext('2d');
+let particles = [];
+let treeSeed = 12345;
+
+function randomSeeded() {
+  const x = Math.sin(treeSeed++) * 10000;
+  return x - Math.floor(x);
+}
+
+function resizeCanvas(){ bgCanvas.width = window.innerWidth; bgCanvas.height = window.innerHeight; }
+function initParticles(){
+  particles = [];
+  const count = Math.floor((window.innerWidth * window.innerHeight) / 28000);
+  for(let i=0;i<count;i++){
+    particles.push({ x:Math.random()*window.innerWidth, y:Math.random()*window.innerHeight, r:Math.random()*1.8+0.5,
+      vy:-(Math.random()*0.15+0.03), vx:(Math.random()-0.5)*0.1, a:Math.random()*0.3+0.05 });
+  }
+}
+
+function drawBackgroundTree(ctx, x, y, len, angle, branchWidth) {
+  ctx.beginPath();
+  ctx.save();
+  ctx.strokeStyle = 'rgba(180, 150, 92, 0.07)';
+  ctx.lineWidth = branchWidth;
+  ctx.lineCap = 'round';
+  ctx.translate(x, y);
+  ctx.rotate(angle * Math.PI / 180);
+  ctx.moveTo(0, 0);
+  ctx.lineTo(0, -len);
+  ctx.stroke();
+  
+  if (len < 12) {
+    ctx.beginPath();
+    ctx.arc(0, -len, 5 + randomSeeded()*4, 0, Math.PI*2);
+    ctx.fillStyle = 'rgba(104, 138, 88, 0.04)';
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+  
+  const numBranches = 2 + Math.floor(randomSeeded() * 2);
+  for (let i = 0; i < numBranches; i++) {
+    const nextAngle = angle + (randomSeeded() * 56 - 28);
+    const nextLen = len * (0.64 + randomSeeded() * 0.16);
+    const nextWidth = branchWidth * 0.64;
+    drawBackgroundTree(ctx, 0, -len, nextLen, nextAngle - angle, nextWidth);
+  }
+  ctx.restore();
+}
+
+function drawBg(){
+  bctx.clearRect(0,0,bgCanvas.width,bgCanvas.height);
+  
+  const grad = bctx.createRadialGradient(bgCanvas.width*0.5, bgCanvas.height*0.38, 0, bgCanvas.width*0.5, bgCanvas.height*0.38, Math.max(bgCanvas.width,bgCanvas.height)*0.8);
+  grad.addColorStop(0,'#FDFBF7');
+  grad.addColorStop(1,'#F0EAE1');
+  bctx.fillStyle = grad;
+  bctx.fillRect(0,0,bgCanvas.width,bgCanvas.height);
+  
+  treeSeed = 8888;
+  drawBackgroundTree(bctx, bgCanvas.width * 0.5, bgCanvas.height, bgCanvas.height * 0.32, 0, 15);
+  
+  particles.forEach(p=>{
+    p.y += p.vy; p.x += p.vx;
+    if(p.y < -10){ p.y = bgCanvas.height+10; p.x = Math.random()*bgCanvas.width; }
+    if(p.x < -10) p.x = bgCanvas.width+10;
+    if(p.x > bgCanvas.width+10) p.x = -10;
+    bctx.beginPath(); bctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+    bctx.fillStyle = `rgba(180, 150, 92, ${p.a * 0.55})`;
+    bctx.fill();
+  });
+  requestAnimationFrame(drawBg);
+}
+resizeCanvas(); initParticles(); drawBg();
+window.addEventListener('resize', ()=>{ resizeCanvas(); initParticles(); layoutAndRender(); });
+
+/* ---------- Data model ----------
+   people: {id, name, gender, year}
+   rels:   {id, type:'parent-child'|'spouse'|'sibling', subtype, a, b}
+     parent-child: a = parent, b = child. subtype: biological | step | adopted
+     spouse:       subtype: married | partner | divorced
+     sibling:      subtype: full | half | step   (explicit edge, guarantees connection
+                   even when no shared parent is recorded in the tree)
+*/
+let people = [];
+let rels = [];
+
+const STORE_KEY = 'robush_family_tree_v2';
+function saveData(){ try{ localStorage.setItem(STORE_KEY, JSON.stringify({people, rels})); }catch(e){} }
+function loadData(){
+  try{
+    const raw = localStorage.getItem(STORE_KEY);
+    if(raw){ const parsed = JSON.parse(raw); people = parsed.people || []; rels = parsed.rels || []; }
+  }catch(e){}
+}
+loadData();
+
+let idCounter = people.reduce((m,p)=>Math.max(m, parseInt((p.id||'p0').replace('p',''))||0), 0);
+function nextId(){ idCounter++; return 'p'+idCounter; }
+function relId(){ return 'r'+Math.random().toString(36).slice(2,9); }
+function peopleName(id){ const p = people.find(x=>x.id===id); return p ? p.name : 'them'; }
+
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(()=>t.classList.remove('show'), 2600);
+}
+
+/* ---------- SVG scaffolding ---------- */
+const svg = d3.select('#graph');
+let width = window.innerWidth, height = window.innerHeight;
+const gRoot = svg.append('g').attr('class','viewport');
+const genLayer = gRoot.append('g').attr('class','genlines');
+const linkLayer = gRoot.append('g').attr('class','links');
+const nodeLayer = gRoot.append('g').attr('class','nodes');
+
+const zoom = d3.zoom().scaleExtent([0.25,2.5]).on('zoom', (ev)=>{ gRoot.attr('transform', ev.transform); });
+svg.call(zoom);
+
+function genderColor(g){
+  if(g==='male') return {accent:'#5A84B5', bg:'#FFFFFF'};
+  if(g==='other') return {accent:'#8E7EB5', bg:'#FFFFFF'};
+  return {accent:'#C85C83', bg:'#FFFFFF'};
+}
+function initials(name){ return name.split(' ').filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join(''); }
+
+/* ---------- Hierarchical layout ----------
+   Generation number is derived by propagating deltas across the graph:
+   parent -> child = +1 generation, spouses and siblings = same generation.
+   Within each generation, nodes are ordered by the average x of their
+   parents (a simple barycenter heuristic) to keep family clusters together. */
+const GEN_HEIGHT = 170;
+const NODE_SPACING = 160;
+const TOP_MARGIN = 140;
+
+function computeGenerations(){
+  const adj = {};
+  people.forEach(p=> adj[p.id] = []);
+  rels.forEach(r=>{
+    if(!adj[r.a] || !adj[r.b]) return;
+    if(r.type==='parent-child'){ adj[r.a].push({to:r.b, delta:1}); adj[r.b].push({to:r.a, delta:-1}); }
+    else { adj[r.a].push({to:r.b, delta:0}); adj[r.b].push({to:r.a, delta:0}); }
+  });
+  const gen = {};
+  people.forEach(p=>{
+    if(gen[p.id]!==undefined) return;
+    gen[p.id] = 0;
+    const queue = [p.id];
+    while(queue.length){
+      const cur = queue.shift();
+      (adj[cur]||[]).forEach(e=>{
+        const want = gen[cur] + e.delta;
+        if(gen[e.to]===undefined){ gen[e.to] = want; queue.push(e.to); }
+      });
+    }
+  });
+  const vals = Object.values(gen);
+  const min = vals.length ? Math.min(...vals) : 0;
+  Object.keys(gen).forEach(k=> gen[k] -= min);
+  return gen;
+}
+
+function computePositions(){
+  const gen = computeGenerations();
+  const byGen = {};
+  people.forEach(p=>{
+    const g = gen[p.id] || 0;
+    (byGen[g] = byGen[g] || []).push(p.id);
+  });
+  const genKeys = Object.keys(byGen).map(Number).sort((a,b)=>a-b);
+  const pos = {};
+
+  genKeys.forEach(g=>{
+    if(g===genKeys[0]){
+      byGen[g].sort((a,b)=> peopleName(a).localeCompare(peopleName(b)));
+    } else {
+      byGen[g].sort((idA,idB)=>{
+        const bary = id => {
+          const parents = rels.filter(r=>r.type==='parent-child' && r.b===id).map(r=>r.a);
+          const xs = parents.map(pid=> pos[pid] ? pos[pid].x : 0);
+          return xs.length ? xs.reduce((s,v)=>s+v,0)/xs.length : 999999;
+        };
+        return bary(idA) - bary(idB);
+      });
+    }
+    const n = byGen[g].length;
+    const totalWidth = (n-1) * NODE_SPACING;
+    byGen[g].forEach((id, i)=>{
+      pos[id] = { x: i*NODE_SPACING - totalWidth/2, y: TOP_MARGIN + g*GEN_HEIGHT, gen: g };
+    });
+  });
+  return {pos, genKeys};
+}
+
+let nodesData = [], linksData = [], nodeSel, linkSel;
+
+function shouldDrawSiblingLink(rel) {
+  if (rel.type !== 'sibling') return true;
+  if (rel.subtype === 'step') return true;
+  
+  const parentsA = rels.filter(r => r.type === 'parent-child' && r.b === rel.a).map(r => r.a);
+  const parentsB = rels.filter(r => r.type === 'parent-child' && r.b === rel.b).map(r => r.a);
+  const shared = parentsA.filter(p => parentsB.includes(p));
+  if (shared.length > 0) {
+    return false;
+  }
+  return true;
+}
+
+function layoutAndRender(){
+  const {pos, genKeys} = computePositions();
+  nodesData = people.map(p=> Object.assign({}, p, pos[p.id] || {x:0,y:TOP_MARGIN,gen:0}));
+  
+  const computedLinks = [];
+  
+  rels.filter(r => r.type === 'spouse').forEach(r => {
+    if (pos[r.a] && pos[r.b]) {
+      computedLinks.push(Object.assign({}, r, {
+        sx: pos[r.a].x, sy: pos[r.a].y, tx: pos[r.b].x, ty: pos[r.b].y
+      }));
+    }
+  });
+  
+  rels.filter(r => r.type === 'sibling' && shouldDrawSiblingLink(r)).forEach(r => {
+    if (pos[r.a] && pos[r.b]) {
+      computedLinks.push(Object.assign({}, r, {
+        sx: pos[r.a].x, sy: pos[r.a].y, tx: pos[r.b].x, ty: pos[r.b].y
+      }));
+    }
+  });
+  
+  const pcRels = rels.filter(r => r.type === 'parent-child');
+  
+  people.forEach(child => {
+    const cId = child.id;
+    const childParents = pcRels.filter(r => r.b === cId);
+    if (childParents.length === 0) return;
+    
+    const pairedParentIds = new Set();
+    
+    for (let i = 0; i < childParents.length; i++) {
+      for (let j = i + 1; j < childParents.length; j++) {
+        const p1 = childParents[i].a;
+        const p2 = childParents[j].a;
+        if (pairedParentIds.has(p1) || pairedParentIds.has(p2)) continue;
+        
+        const areSpouses = rels.some(r => r.type === 'spouse' && ((r.a === p1 && r.b === p2) || (r.a === p2 && r.b === p1)));
+        if (areSpouses) {
+          const subtype1 = childParents[i].subtype;
+          const subtype2 = childParents[j].subtype;
+          let jointSubtype = 'biological';
+          if (subtype1 === 'biological' || subtype2 === 'biological') jointSubtype = 'biological';
+          else if (subtype1 === 'adopted' || subtype2 === 'adopted') jointSubtype = 'adopted';
+          else jointSubtype = 'step';
+          
+          const pos1 = pos[p1];
+          const pos2 = pos[p2];
+          const posC = pos[cId];
+          if (pos1 && pos2 && posC) {
+            computedLinks.push({
+              id: `pc-pair-${p1}-${p2}-${cId}`,
+              type: 'parent-child',
+              subtype: jointSubtype,
+              parentIds: [p1, p2],
+              childId: cId,
+              sx: (pos1.x + pos2.x) / 2,
+              sy: (pos1.y + pos2.y) / 2,
+              tx: posC.x,
+              ty: posC.y
+            });
+            pairedParentIds.add(p1);
+            pairedParentIds.add(p2);
+          }
+        }
+      }
+    }
+    
+    if (childParents.length === 2 && pairedParentIds.size === 0) {
+      const p1 = childParents[0].a;
+      const p2 = childParents[1].a;
+      const subtype1 = childParents[0].subtype;
+      const subtype2 = childParents[1].subtype;
+      let jointSubtype = 'biological';
+      if (subtype1 === 'biological' || subtype2 === 'biological') jointSubtype = 'biological';
+      else if (subtype1 === 'adopted' || subtype2 === 'adopted') jointSubtype = 'adopted';
+      else jointSubtype = 'step';
+      
+      const pos1 = pos[p1];
+      const pos2 = pos[p2];
+      const posC = pos[cId];
+      if (pos1 && pos2 && posC) {
+        computedLinks.push({
+          id: `pc-pair-${p1}-${p2}-${cId}`,
+          type: 'parent-child',
+          subtype: jointSubtype,
+          parentIds: [p1, p2],
+          childId: cId,
+          sx: (pos1.x + pos2.x) / 2,
+          sy: (pos1.y + pos2.y) / 2,
+          tx: posC.x,
+          ty: posC.y
+        });
+        pairedParentIds.add(p1);
+        pairedParentIds.add(p2);
+      }
+    }
+    
+    childParents.filter(p => !pairedParentIds.has(p.a)).forEach(pRel => {
+      const pId = pRel.a;
+      const posP = pos[pId];
+      const posC = pos[cId];
+      if (posP && posC) {
+        computedLinks.push({
+          id: pRel.id,
+          type: 'parent-child',
+          subtype: pRel.subtype,
+          parentIds: [pId],
+          childId: cId,
+          sx: posP.x, sy: posP.y,
+          tx: posC.x, ty: posC.y
+        });
+      }
+    });
+  });
+
+  linksData = computedLinks;
+
+  document.getElementById('emptyState').classList.toggle('hide', people.length>0);
+
+  drawGenLines(genKeys);
+  drawLinks();
+  drawNodes();
+  recenterView(genKeys);
+  updateAllPersonSelects();
+}
+
+function drawGenLines(genKeys){
+  const lines = genLayer.selectAll('g.genrow').data(genKeys, d=>d);
+  lines.exit().remove();
+  const enter = lines.enter().append('g').attr('class','genrow');
+  enter.append('line').attr('class','gen-line');
+  enter.append('text').attr('class','gen-label');
+  const merged = enter.merge(lines);
+  merged.select('line.gen-line').attr('x1',-4000).attr('x2',4000).attr('y1', g=> TOP_MARGIN + g*GEN_HEIGHT - 55).attr('y2', g=> TOP_MARGIN + g*GEN_HEIGHT - 55);
+  merged.select('text.gen-label').attr('x', -3980).attr('y', g=> TOP_MARGIN + g*GEN_HEIGHT - 62).text(g=> 'Generation '+(g+1));
+}
+
+function linkClass(d){
+  if(d.type==='parent-child') return 'link-'+(d.subtype==='step'?'step':d.subtype==='adopted'?'adopted':'bio');
+  if(d.type==='spouse') return 'link-'+(d.subtype==='partner'?'partner':d.subtype==='divorced'?'divorced':'married');
+  return 'link-sib-'+(d.subtype==='half'?'half':d.subtype==='step'?'step':'full');
+}
+
+function linkPath(d){
+  if(d.type==='parent-child'){
+    const my = (d.sy+d.ty)/2;
+    return `M${d.sx},${d.sy} L${d.sx},${my} L${d.tx},${my} L${d.tx},${d.ty}`;
+  }
+  return `M${d.sx},${d.sy} L${d.tx},${d.ty}`;
+}
+
+function linkTooltip(d) {
+  const nameOf = id => peopleName(id);
+  if (d.type === 'spouse') {
+    const sub = d.subtype === 'partner' ? 'Partners' : d.subtype === 'divorced' ? 'Divorced' : 'Married';
+    return `${nameOf(d.a)} & ${nameOf(d.b)} (${sub})`;
+  }
+  if (d.type === 'sibling') {
+    const sub = d.subtype === 'half' ? 'Half-siblings' : d.subtype === 'step' ? 'Step-siblings' : 'Full siblings';
+    return `${nameOf(d.a)} & ${nameOf(d.b)} (${sub})`;
+  }
+  if (d.type === 'parent-child') {
+    const cName = nameOf(d.childId || d.b);
+    const sub = d.subtype === 'step' ? 'Step' : d.subtype === 'adopted' ? 'Adopted' : 'Biological';
+    if (d.parentIds && d.parentIds.length === 2) {
+      return `Parents: ${nameOf(d.parentIds[0])} & ${nameOf(d.parentIds[1])} \u2192 Child: ${cName} (${sub})`;
+    }
+    const pName = nameOf(d.parentIds ? d.parentIds[0] : d.a);
+    return `Parent: ${pName} \u2192 Child: ${cName} (${sub})`;
+  }
+  return '';
+}
+
+function drawLinks(){
+  linkSel = linkLayer.selectAll('path.rel').data(linksData, d=>d.id);
+  linkSel.exit().remove();
+  const enter = linkSel.enter().append('path')
+    .attr('class', d=> 'rel rel-path '+linkClass(d))
+    .attr('stroke-width', d=> d.type==='parent-child' ? 2 : 1.6);
+  
+  enter.append('title');
+  
+  linkSel = enter.merge(linkSel);
+  linkSel.attr('class', d=> 'rel rel-path '+linkClass(d))
+    .transition().duration(500)
+    .attr('d', linkPath);
+    
+  linkSel.select('title').text(linkTooltip);
+}
+
+function drawNodes(){
+  nodeSel = nodeLayer.selectAll('g.pnode').data(nodesData, d=>d.id);
+  nodeSel.exit().remove();
+  const enter = nodeSel.enter().append('g')
+    .attr('class','pnode')
+    .attr('transform', d=>`translate(${d.x},${d.y})`)
+    .on('click', (ev,d)=>{ ev.stopPropagation(); handleNodeClick(d); });
+
+  enter.append('rect')
+    .attr('class','node-card')
+    .attr('x', -60)
+    .attr('y', -24)
+    .attr('width', 120)
+    .attr('height', 48)
+    .attr('rx', 8)
+    .attr('ry', 8);
+
+  enter.append('rect')
+    .attr('class','gender-bar')
+    .attr('x', -60)
+    .attr('y', -24)
+    .attr('width', 5)
+    .attr('height', 48)
+    .attr('rx', 2)
+    .attr('ry', 2);
+
+  enter.append('text').attr('class','node-label').attr('text-anchor','middle').attr('y', -1);
+  enter.append('text').attr('class','node-sub').attr('text-anchor','middle').attr('y', 15);
+  enter.append('title');
+
+  nodeSel = enter.merge(nodeSel);
+  
+  nodeSel.select('rect.gender-bar')
+    .style('fill', d=> genderColor(d.gender).accent);
+    
+  nodeSel.select('text.node-label')
+    .text(d=> d.name.length > 13 ? d.name.substring(0, 11) + '...' : d.name);
+    
+  nodeSel.select('text.node-sub')
+    .text(d=> d.year || '');
+    
+  nodeSel.select('title').text(d=>d.name);
+  
+  nodeSel.transition().duration(500).attr('transform', d=>`translate(${d.x},${d.y})`);
+  renderSelectionState();
+}
+
+function recenterView(genKeys){
+  if(!genKeys.length) return;
+  const maxY = TOP_MARGIN + genKeys[genKeys.length-1]*GEN_HEIGHT;
+  const t = d3.zoomIdentity.translate(width/2, Math.min(140, height/2 - maxY/2)).scale(0.9);
+  svg.transition().duration(0).call(zoom.transform, t);
+}
+
+/* ---------- Selection modes ---------- */
+let mode = null;
+let selection = [];
+
+function setMode(newMode){
+  mode = newMode; selection = [];
+  document.getElementById('relateBtn').classList.toggle('active', mode==='relate');
+  document.getElementById('mergeBtn').classList.toggle('active', mode==='merge');
+  const banner = document.getElementById('modeBanner');
+  const dot = banner.querySelector('.dot');
+  if(mode==='relate'){ banner.classList.add('show'); dot.style.background='var(--ember)'; document.getElementById('modeBannerText').textContent='Trace relation: click two people'; }
+  else if(mode==='merge'){ banner.classList.add('show'); dot.style.background='var(--blossom)'; document.getElementById('modeBannerText').textContent='Merge branches: click the two matching people'; }
+  else { banner.classList.remove('show'); }
+  document.getElementById('relationResult').classList.remove('show');
+  renderSelectionState();
+}
+/* ---------- State History (Undo/Reset) ---------- */
+const stateHistory = [];
+
+function pushState() {
+  stateHistory.push(JSON.stringify({ people, rels }));
+  document.getElementById('undoBtn').disabled = false;
+}
+
+function undo() {
+  if (stateHistory.length === 0) return;
+  const prevState = JSON.parse(stateHistory.pop());
+  people = prevState.people || [];
+  rels = prevState.rels || [];
+  saveData();
+  layoutAndRender();
+  if (stateHistory.length === 0) {
+    document.getElementById('undoBtn').disabled = true;
+  }
+  toast("Undone last action");
+}
+
+function resetTree() {
+  if (confirm("Are you sure you want to clear the entire family tree? This will delete all members.")) {
+    pushState();
+    people = [];
+    rels = [];
+    saveData();
+    layoutAndRender();
+    toast("Family tree cleared");
+  }
+}
+
+document.getElementById('relateBtn').onclick = ()=> setMode(mode==='relate'?null:'relate');
+document.getElementById('mergeBtn').onclick = ()=> setMode(mode==='merge'?null:'merge');
+document.getElementById('undoBtn').onclick = undo;
+document.getElementById('resetBtn').onclick = resetTree;
+document.getElementById('modeBannerCancel').onclick = ()=> setMode(null);
+
+function renderSelectionState(){
+  if(!nodeSel) return;
+  nodeSel.select('rect.node-card')
+    .classed('node-glow-select', d=> mode==='relate' && selection.includes(d.id))
+    .classed('node-glow-merge', d=> mode==='merge' && selection.includes(d.id));
+}
+
+function handleNodeClick(d){
+  if(mode==='relate' || mode==='merge'){
+    if(selection.includes(d.id)) selection = selection.filter(x=>x!==d.id);
+    else { selection.push(d.id); if(selection.length>2) selection.shift(); }
+    renderSelectionState();
+    if(selection.length===2){
+      if(mode==='relate') traceRelation(selection[0], selection[1]);
+      if(mode==='merge') mergeNodes(selection[0], selection[1]);
+    }
+  }
+}
+
+/* ---------- Add member modal (multi-relationship builder) ---------- */
+const modalOverlay = document.getElementById('modalOverlay');
+let chosenGender = 'female';
+
+const QUALIFIERS = {
+  child:  [['biological','Biological'], ['step','Step'], ['adopted','Adoptive']],
+  parent: [['biological','Biological'], ['step','Step'], ['adopted','Adoptive']],
+  spouse: [['married','Married'], ['partner','Partner'], ['divorced','Divorced']],
+  sibling:[['full','Full'], ['half','Half'], ['step','Step']]
+};
+const RELTYPE_LABELS = {
+  child:'Child of...', parent:'Parent of...', spouse:'Spouse / partner of...', sibling:'Sibling of...'
+};
+
+function addRelRow(){
+  const rowsEl = document.getElementById('relRows');
+  const row = document.createElement('div');
+  row.className = 'relRow';
+  const relSel = document.createElement('select');
+  Object.keys(RELTYPE_LABELS).forEach(k=>{
+    const o = document.createElement('option'); o.value=k; o.textContent=RELTYPE_LABELS[k]; relSel.appendChild(o);
+  });
+  const qualSel = document.createElement('select');
+  const personSel = document.createElement('select'); personSel.className='personSel';
+  const rm = document.createElement('button'); rm.className='rmRow'; rm.textContent='\u00d7';
+  rm.onclick = ()=> row.remove();
+
+  function fillQual(){
+    qualSel.innerHTML='';
+    QUALIFIERS[relSel.value].forEach(([v,l])=>{ const o=document.createElement('option'); o.value=v; o.textContent=l; qualSel.appendChild(o); });
+  }
+  relSel.onchange = fillQual;
+  fillQual();
+  fillPersonSelect(personSel);
+
+  row.appendChild(relSel); row.appendChild(qualSel); row.appendChild(personSel); row.appendChild(rm);
+  rowsEl.appendChild(row);
+}
+
+function fillPersonSelect(sel){
+  sel.innerHTML='';
+  if(people.length===0){
+    const o=document.createElement('option'); o.value=''; o.textContent='No one in the tree yet'; sel.appendChild(o);
+    return;
+  }
+  people.slice().sort((a,b)=>a.name.localeCompare(b.name)).forEach(p=>{
+    const o=document.createElement('option'); o.value=p.id; o.textContent=p.name; sel.appendChild(o);
+  });
+}
+function updateAllPersonSelects(){
+  document.querySelectorAll('#relRows .personSel').forEach(sel=>{
+    const prev = sel.value; fillPersonSelect(sel);
+    if([...sel.options].some(o=>o.value===prev)) sel.value = prev;
+  });
+}
+
+document.getElementById('addRowBtn').onclick = addRelRow;
+
+function openModal(){
+  modalOverlay.classList.add('show');
+  document.getElementById('nameInput').value='';
+  document.getElementById('yearInput').value='';
+  document.getElementById('relRows').innerHTML='';
+  chosenGender='female';
+  document.querySelectorAll('.gbtn').forEach(b=>b.classList.toggle('sel', b.dataset.g==='female'));
+  if(people.length>0) addRelRow();
+  setTimeout(()=>document.getElementById('nameInput').focus(), 50);
+}
+function closeModal(){ modalOverlay.classList.remove('show'); }
+document.getElementById('addBtn').onclick = openModal;
+document.getElementById('emptyAddBtn').onclick = openModal;
+document.getElementById('closeModal').onclick = closeModal;
+document.getElementById('cancelAdd').onclick = closeModal;
+modalOverlay.addEventListener('click', (e)=>{ if(e.target===modalOverlay) closeModal(); });
+
+document.querySelectorAll('.gbtn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    chosenGender = btn.dataset.g;
+    document.querySelectorAll('.gbtn').forEach(b=>b.classList.toggle('sel', b===btn));
+  });
+});
+
+document.getElementById('confirmAdd').onclick = ()=>{
+  const name = document.getElementById('nameInput').value.trim();
+  if(!name){ toast('Give them a name first'); return; }
+  const year = document.getElementById('yearInput').value.trim();
+
+  const rows = [...document.querySelectorAll('#relRows .relRow')];
+  const connections = rows.map(row=>{
+    const [relSel, qualSel, personSel] = row.querySelectorAll('select');
+    return { relType: relSel.value, qualifier: qualSel.value, targetId: personSel.value };
+  }).filter(c=> c.targetId);
+
+  pushState();
+
+  const newPerson = { id: nextId(), name, gender: chosenGender, year: year || '' };
+  people.push(newPerson);
+
+  connections.forEach(c=>{
+    if(c.relType==='child') rels.push({id:relId(), type:'parent-child', subtype:c.qualifier, a:c.targetId, b:newPerson.id});
+    else if(c.relType==='parent') rels.push({id:relId(), type:'parent-child', subtype:c.qualifier, a:newPerson.id, b:c.targetId});
+    else if(c.relType==='spouse') rels.push({id:relId(), type:'spouse', subtype:c.qualifier, a:newPerson.id, b:c.targetId});
+    else if(c.relType==='sibling') rels.push({id:relId(), type:'sibling', subtype:c.qualifier, a:newPerson.id, b:c.targetId});
+  });
+
+  saveData();
+  layoutAndRender();
+  closeModal();
+  toast(name + ' has been added to the tree'+(connections.length ? ' with '+connections.length+' connection'+(connections.length>1?'s':'') : ''));
+};
+
+/* ---------- Merge branches ---------- */
+function mergeNodes(idA, idB){
+  if(idA===idB){ setMode(null); return; }
+  const a = people.find(p=>p.id===idA);
+  const b = people.find(p=>p.id===idB);
+  if(!a || !b) return;
+  
+  pushState();
+  
+  const keep = a, drop = b;
+
+  rels.forEach(r=>{
+    if(r.a===drop.id) r.a = keep.id;
+    if(r.b===drop.id) r.b = keep.id;
+  });
+  rels = rels.filter(r => !(r.a===r.b));
+  const seen = new Set();
+  rels = rels.filter(r=>{
+    const key = r.type+':'+[r.a,r.b].sort().join('-');
+    if(seen.has(key)) return false;
+    seen.add(key); return true;
+  });
+  people = people.filter(p=>p.id!==drop.id);
+  if(!keep.year && drop.year) keep.year = drop.year;
+
+  saveData();
+  layoutAndRender();
+  toast('Grafted '+drop.name+' into '+keep.name+' — branches combined');
+  setMode(null);
+}
+
+/* ---------- Relationship finder ---------- */
+function getAncestorMap(id){
+  const dist = {}; dist[id]=0;
+  const bio = {}; bio[id]=true;
+  const queue=[[id,0,true]];
+  while(queue.length){
+    const [cur,d,curBio] = queue.shift();
+    rels.filter(r=>r.type==='parent-child' && r.b===cur).forEach(r=>{
+      const p = r.a;
+      const pathBio = curBio && r.subtype==='biological';
+      if(!(p in dist) || dist[p] > d+1){ dist[p]=d+1; bio[p]=pathBio; queue.push([p,d+1,pathBio]); }
+    });
+  }
+  return {dist, bio};
+}
+function ordinal(n){ const s=["th","st","nd","rd"], v=n%100; return n + (s[(v-20)%10]||s[v]||s[0]); }
+
+function directLink(idA, idB, type){
+  return rels.find(r=> r.type===type && ((r.a===idA&&r.b===idB)||(r.a===idB&&r.b===idA)));
+}
+function directParentChild(idA, idB){
+  const r1 = rels.find(r=>r.type==='parent-child' && r.a===idA && r.b===idB);
+  if(r1) return {parent:idA, child:idB, subtype:r1.subtype};
+  const r2 = rels.find(r=>r.type==='parent-child' && r.a===idB && r.b===idA);
+  if(r2) return {parent:idB, child:idA, subtype:r2.subtype};
+  return null;
+}
+function subtypeWord(s){ return s==='step' ? 'Step-' : s==='adopted' ? 'Adoptive ' : ''; }
+
+function parentTerm(gender) {
+  if (gender === 'male') return 'father';
+  if (gender === 'female') return 'mother';
+  return 'parent';
+}
+function childTerm(gender) {
+  if (gender === 'male') return 'son';
+  if (gender === 'female') return 'daughter';
+  return 'child';
+}
+function siblingTerm(gender) {
+  if (gender === 'male') return 'brother';
+  if (gender === 'female') return 'sister';
+  return 'sibling';
+}
+function spouseTerm(gender, subtype) {
+  const isDivorced = subtype === 'divorced';
+  const suffix = isDivorced ? ' (ex-spouse)' : '';
+  if (gender === 'male') return 'husband' + suffix;
+  if (gender === 'female') return 'wife' + suffix;
+  return (subtype === 'partner' ? 'partner' : 'spouse') + suffix;
+}
+function ancestorTerm(depth, gender) {
+  if (depth === 1) return parentTerm(gender);
+  if (depth === 2) {
+    if (gender === 'male') return 'grandfather';
+    if (gender === 'female') return 'grandmother';
+    return 'grandparent';
+  }
+  const prefix = 'great-'.repeat(depth - 2);
+  if (gender === 'male') return prefix + 'grandfather';
+  if (gender === 'female') return prefix + 'grandmother';
+  return prefix + 'grandparent';
+}
+function descendantTerm(depth, gender) {
+  if (depth === 1) return childTerm(gender);
+  if (depth === 2) {
+    if (gender === 'male') return 'grandson';
+    if (gender === 'female') return 'granddaughter';
+    return 'grandchild';
+  }
+  const prefix = 'great-'.repeat(depth - 2);
+  if (gender === 'male') return prefix + 'grandson';
+  if (gender === 'female') return prefix + 'granddaughter';
+  return prefix + 'grandchild';
+}
+function auntUncleTerm(gender, prefix = '') {
+  if (gender === 'male') return prefix + 'uncle';
+  if (gender === 'female') return prefix + 'aunt';
+  return prefix + 'aunt/uncle';
+}
+function nieceNephewTerm(gender, prefix = '') {
+  if (gender === 'male') return prefix + 'nephew';
+  if (gender === 'female') return prefix + 'niece';
+  return prefix + 'niece/nephew';
+}
+
+function describeRelation(idA, idB){
+  if(idA===idB) return {label:'Same person', path:''};
+
+  const gA = (people.find(p=>p.id===idA)||{}).gender;
+  const gB = (people.find(p=>p.id===idB)||{}).gender;
+
+  const spouseLink = directLink(idA, idB, 'spouse');
+  const pc = directParentChild(idA, idB);
+  const sibLink = directLink(idA, idB, 'sibling');
+
+  if(pc){
+    const word = subtypeWord(pc.subtype).toLowerCase();
+    if(pc.parent === idA) {
+      return {
+        label: `${peopleName(idB)} is ${peopleName(idA)}'s ${word}${childTerm(gB)}`,
+        path: `${peopleName(idA)} is the ${word || 'biological '}${parentTerm(gA)} of ${peopleName(idB)}${spouseLink?' — also married':''}`
+      };
+    } else {
+      return {
+        label: `${peopleName(idB)} is ${peopleName(idA)}'s ${word}${parentTerm(gB)}`,
+        path: `${peopleName(idB)} is the ${word || 'biological '}${parentTerm(gB)} of ${peopleName(idA)}${spouseLink?' — also married':''}`
+      };
+    }
+  }
+  if(sibLink){
+    const label = `${peopleName(idB)} is ${peopleName(idA)}'s ${sibLink.subtype==='half'?'half-':sibLink.subtype==='step'?'step-':''}${siblingTerm(gB)}`;
+    return {label, path:'Recorded directly as siblings'+(spouseLink?' — also married':'')};
+  }
+  if(spouseLink){
+    const label = `${peopleName(idB)} is ${peopleName(idA)}'s ${spouseTerm(gB, spouseLink.subtype)}`;
+    return {label, path:'No blood relation on record'};
+  }
+
+  const A = getAncestorMap(idA), B = getAncestorMap(idB);
+  let common = Object.keys(A.dist).filter(k=> k in B.dist);
+
+  if(common.length===0){
+    const inlaw = tryInLaw(idA, idB);
+    if(inlaw) return inlaw;
+    return {label:'No known relation in the tree', path:'These two branches are not yet connected'};
+  }
+
+  let best = common[0], bestSum = A.dist[best]+B.dist[best];
+  common.forEach(c=>{ const s=A.dist[c]+B.dist[c]; if(s<bestSum){ bestSum=s; best=c; } });
+  const dA = A.dist[best], dB = B.dist[best];
+  const fullyBio = A.bio[best] && B.bio[best];
+  const blendNote = fullyBio ? '' : ' (path includes a step or adoptive link)';
+
+  let label, pathNote;
+  if(dA===0) {
+    label = `${peopleName(idB)} is ${peopleName(idA)}'s ${ancestorTerm(dB, gB)}`;
+  } else if(dB===0) {
+    label = `${peopleName(idB)} is ${peopleName(idA)}'s ${descendantTerm(dA, gB)}`;
+  } else if(dA===1 && dB===1){
+    const parentsA = rels.filter(r=>r.type==='parent-child'&&r.b===idA).map(r=>r.a);
+    const parentsB = rels.filter(r=>r.type==='parent-child'&&r.b===idB).map(r=>r.a);
+    const shared = parentsA.filter(p=>parentsB.includes(p));
+    const sub = shared.length>=2 ? '' : 'half-';
+    label = `${peopleName(idB)} is ${peopleName(idA)}'s ${sub}${siblingTerm(gB)}`;
+    pathNote = `Shared ${shared.length>=2?'parents':'parent'}: ${shared.map(p=>peopleName(p)).join(' & ')}`;
+  } else if(Math.min(dA,dB)===1){
+    const removed = Math.abs(dA-dB);
+    const seniorIsA = dA < dB;
+    const prefix = removed<=1 ? '' : 'great-'.repeat(removed-1);
+    if (seniorIsA) {
+      label = `${peopleName(idB)} is ${peopleName(idA)}'s ${nieceNephewTerm(gB, prefix)}`;
+      pathNote = `${peopleName(idA)} is ${peopleName(idB)}'s ${auntUncleTerm(gA, prefix)}`;
+    } else {
+      label = `${peopleName(idB)} is ${peopleName(idA)}'s ${auntUncleTerm(gB, prefix)}`;
+      pathNote = `${peopleName(idB)} is the ${auntUncleTerm(gB, prefix)} of ${peopleName(idA)}`;
+    }
+  } else {
+    const degree = Math.min(dA,dB)-1;
+    const removed = Math.abs(dA-dB);
+    label = `${peopleName(idB)} and ${peopleName(idA)} are ${ordinal(degree)} cousins${removed>0 ? ' ('+removed+' time'+(removed>1?'s':'')+' removed)' : ''}`;
+  }
+
+  if (!pathNote) {
+    pathNote = 'Shared ancestor: '+peopleName(best)+' ('+dA+' generation'+(dA!==1?'s':'')+' from '+peopleName(idA)+', '+dB+' from '+peopleName(idB)+')'+blendNote;
+  }
+  return {label, path: pathNote};
+}
+
+function genLabel(d){
+  if(d===1) return 'parent';
+  if(d===2) return 'grandparent';
+  return 'great-'.repeat(d-2)+'grandparent';
+}
+
+function tryInLaw(idA, idB){
+  const spousesOfA = rels.filter(r=>r.type==='spouse'&&(r.a===idA||r.b===idA)).map(r=> r.a===idA?r.b:r.a);
+  for(const s of spousesOfA){
+    if(s===idB) continue;
+    const rel = describeRelation(s, idB);
+    if(rel.label && !rel.label.startsWith('No known') && rel.label!=='Same person'){
+      let spouseRel = rel.label;
+      const nameS = peopleName(s);
+      const targetPattern = `${peopleName(idB)} is ${nameS}'s `;
+      if (spouseRel.startsWith(targetPattern)) {
+        const relWord = spouseRel.replace(targetPattern, '');
+        if (['brother', 'sister', 'father', 'mother', 'son', 'daughter'].includes(relWord)) {
+          return {
+            label: `${peopleName(idB)} is ${peopleName(idA)}'s ${relWord}-in-law`,
+            path: `Related by marriage: ${peopleName(idB)} is the ${relWord} of ${peopleName(idA)}'s spouse ${nameS}`
+          };
+        }
+      }
+      return {
+        label: `${peopleName(idB)} is related to ${peopleName(idA)} via spouse ${nameS}`,
+        path: `Spouse ${nameS} is ${peopleName(idB)}'s ${spouseRel.replace(`${peopleName(idB)} is `, '')}`
+      };
+    }
+  }
+  const spousesOfB = rels.filter(r=>r.type==='spouse'&&(r.a===idB||r.b===idB)).map(r=> r.a===idB?r.b:r.a);
+  for(const s of spousesOfB){
+    if(s===idA) continue;
+    const rel = describeRelation(s, idA);
+    if(rel.label && !rel.label.startsWith('No known') && rel.label!=='Same person'){
+      const nameS = peopleName(s);
+      const targetPattern = `${peopleName(idA)} is ${nameS}'s `;
+      if (rel.label.startsWith(targetPattern)) {
+        const relWord = rel.label.replace(targetPattern, '');
+        if (['brother', 'sister', 'father', 'mother', 'son', 'daughter'].includes(relWord)) {
+          const gB = (people.find(p=>p.id===idB)||{}).gender;
+          let inLawWord = 'spouse\'s sibling';
+          if (relWord === 'brother' || relWord === 'sister') {
+            inLawWord = gB === 'male' ? 'brother-in-law' : gB === 'female' ? 'sister-in-law' : 'sibling-in-law';
+          } else if (relWord === 'father' || relWord === 'mother') {
+            inLawWord = gB === 'male' ? 'son-in-law' : gB === 'female' ? 'daughter-in-law' : 'child-in-law';
+          } else if (relWord === 'son' || relWord === 'daughter') {
+            inLawWord = gB === 'male' ? 'father-in-law' : gB === 'female' ? 'mother-in-law' : 'parent-in-law';
+          }
+          return {
+            label: `${peopleName(idB)} is ${peopleName(idA)}'s ${inLawWord}`,
+            path: `Related by marriage: ${peopleName(idA)} is the ${relWord} of ${peopleName(idB)}'s spouse ${nameS}`
+          };
+        }
+      }
+      return {
+        label: `${peopleName(idB)} is related to ${peopleName(idA)} via spouse ${nameS}`,
+        path: `Spouse ${nameS} is ${peopleName(idA)}'s ${rel.label.replace(`${peopleName(idA)} is `, '')}`
+      };
+    }
+  }
+  return null;
+}
+
+function traceRelation(idA, idB){
+  const result = describeRelation(idA, idB);
+  document.getElementById('rrNames').textContent = peopleName(idA)+' & '+peopleName(idB);
+  document.getElementById('rrLabel').textContent = result.label;
+  document.getElementById('rrPath').textContent = result.path;
+  document.getElementById('relationResult').classList.add('show');
+
+  const highlightIds = [idA, idB];
+  linkSel && linkSel.classed('link-dim', d=> {
+    if (d.type === 'parent-child') {
+      const pIds = d.parentIds || [d.a];
+      const cId = d.childId || d.b;
+      return !(highlightIds.includes(cId) || pIds.some(p => highlightIds.includes(p)));
+    }
+    return !(highlightIds.includes(d.a)||highlightIds.includes(d.b));
+  });
+  setTimeout(()=>{ linkSel && linkSel.classed('link-dim', false); }, 2600);
+}
+document.getElementById('rrClose').onclick = ()=>{ document.getElementById('relationResult').classList.remove('show'); setMode(null); };
+
+/* ---------- Search & Autocomplete ---------- */
+function centerOnNode(nodeId) {
+  const node = nodesData.find(d => d.id === nodeId);
+  if (!node) return;
+  
+  const k = 1.2;
+  const t = d3.zoomIdentity.translate(width/2 - node.x * k, height/2 - node.y * k).scale(k);
+  svg.transition().duration(800).call(zoom.transform, t);
+  
+  if (nodeSel) {
+    nodeSel.classed('node-dim', d => d.id !== nodeId);
+    const targetNode = nodeSel.filter(d => d.id === nodeId);
+    
+    targetNode.select('rect.node-card')
+      .transition().duration(200)
+      .style('stroke', 'var(--ember)')
+      .style('stroke-width', '2.5px')
+      .transition().duration(600)
+      .style('stroke', 'rgba(62, 47, 26, 0.16)')
+      .style('stroke-width', '1.2px');
+      
+    setTimeout(() => {
+      if (!document.getElementById('searchInput').value.trim()) {
+        nodeSel.classed('node-dim', false);
+      }
+    }, 2800);
+  }
+}
+
+const searchInput = document.getElementById('searchInput');
+const suggestionsEl = document.getElementById('searchSuggestions');
+
+searchInput.addEventListener('input', (e)=>{
+  const q = e.target.value.trim().toLowerCase();
+  if(!nodeSel) return;
+  
+  if(!q){
+    nodeSel.classed('node-dim', false);
+    suggestionsEl.innerHTML = '';
+    suggestionsEl.classList.remove('show');
+    return;
+  }
+  
+  nodeSel.classed('node-dim', d=> !d.name.toLowerCase().includes(q));
+  
+  const matches = people.filter(p => p.name.toLowerCase().includes(q));
+  if (matches.length > 0) {
+    suggestionsEl.innerHTML = '';
+    matches.slice(0, 8).forEach(p => {
+      const item = document.createElement('div');
+      item.className = 'suggestion-item';
+      
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = p.name;
+      item.appendChild(nameSpan);
+      
+      if (p.year) {
+        const yearSpan = document.createElement('span');
+        yearSpan.className = 's-year';
+        yearSpan.textContent = p.year;
+        item.appendChild(yearSpan);
+      }
+      
+      item.addEventListener('click', () => {
+        searchInput.value = p.name;
+        suggestionsEl.classList.remove('show');
+        centerOnNode(p.id);
+      });
+      
+      suggestionsEl.appendChild(item);
+    });
+    suggestionsEl.classList.add('show');
+  } else {
+    suggestionsEl.innerHTML = '';
+    suggestionsEl.classList.remove('show');
+  }
+});
+
+searchInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    const q = searchInput.value.trim().toLowerCase();
+    const match = people.find(p => p.name.toLowerCase().includes(q));
+    if (match) {
+      centerOnNode(match.id);
+      suggestionsEl.classList.remove('show');
+    }
+  }
+});
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.searchWrap')) {
+    suggestionsEl.classList.remove('show');
+  }
+});
+
+/* ---------- Init ---------- */
+layoutAndRender();
+if(people.length===0) setTimeout(openModal, 400);
+
+})();
+</script>
+</body>
+</html>
